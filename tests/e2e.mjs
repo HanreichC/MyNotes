@@ -377,7 +377,12 @@ try {
   await page.click('.pane:not([hidden]) .cm-line:first-child', { modifiers: ['Control'] });
   await until(async () => (await page.textContent('#st-pos')).includes('2 Cursor'), 'second cursor');
   await page.keyboard.press('Escape');
-  step('Ctrl+D duplicates a line, Ctrl+click adds a cursor');
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  await page.keyboard.type('- ');
+  await until(async () => (await page.$$eval('.pane:not([hidden]) .cm-line', (n) => n.map((l) => l.textContent))).join() === '- alpha,- alpha', 'typed on both lines');
+  await page.keyboard.press('Escape');
+  step('Ctrl+D duplicates a line, Ctrl+click and Alt+Shift+↓ add cursors');
 
   // ---------- slash menu and floating toolbar
   await newTab(page);

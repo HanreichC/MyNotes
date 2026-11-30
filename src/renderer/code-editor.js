@@ -1,5 +1,5 @@
 // The Notepad++ half: CodeMirror keeps text exactly as it is. For code, JSON, plain text and Markdown source.
-import { copyLineDown, deleteLine, indentLess, indentMore, isolateHistory, moveLineDown, moveLineUp } from '@codemirror/commands';
+import { addCursorAbove, addCursorBelow, copyLineDown, deleteLine, indentLess, indentMore, isolateHistory, moveLineDown, moveLineUp } from '@codemirror/commands';
 import { HighlightStyle, indentUnit, LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { goToNextChunk, goToPreviousChunk, MergeView } from '@codemirror/merge';
@@ -122,6 +122,8 @@ function codeSetup({ wrap, onChange, onCursor, onPaste }) {
         { key: 'Mod-l', run: deleteLine, preventDefault: true },
         { key: 'Mod-Shift-ArrowUp', run: moveLineUp },
         { key: 'Mod-Shift-ArrowDown', run: moveLineDown },
+        { key: 'Alt-Shift-ArrowUp', run: addCursorAbove, preventDefault: true }, // column mode as in Notepad++, instead of CodeMirror's copy line (Ctrl+D)
+        { key: 'Alt-Shift-ArrowDown', run: addCursorBelow, preventDefault: true },
         { key: 'Mod-h', run: openSearchPanel, preventDefault: true },
         { key: 'Mod-g', run: gotoLine, preventDefault: true },
       ])),
