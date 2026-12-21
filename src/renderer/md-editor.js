@@ -7,6 +7,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Paragraph } from '@tiptap/extension-paragraph';
 import { TableKit } from '@tiptap/extension-table';
 import { Markdown } from '@tiptap/markdown';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { StarterKit } from '@tiptap/starter-kit';
@@ -41,6 +42,15 @@ const BlankLineParagraph = Paragraph.extend({
     return ctx?.parentType === 'doc' ? '&nbsp;' : ''; // inside a list or a table cell it would show up as text
   },
 });
+
+/** To the user a paragraph is a line: Enter starts the next one, and an empty line is an empty paragraph. So text leaves and enters the editor line by line. */
+const lineBreak = (leaf) => (leaf.type.name === 'hardBreak' ? '\n' : '');
+const linesToText = (slice) => slice.content.textBetween(0, slice.content.size, '\n', lineBreak);
+function textToLines(text, $context, _plain, { state: { schema } }) {
+  const marks = $context.marks();
+  return Slice.maxOpen(Fragment.from(text.split(/\r\n?|\n/).map((line) => schema.nodes.paragraph.create(null, line ? schema.text(line, marks) : null))));
+}
+
 const trimEnd = (md) => md.replace(/(?:\s*&nbsp;)+\s*$/, '');
 
 /** "- [ ] " is what everyone types from Markdown habit; TipTap only knows "[ ] " outside of a list. */
@@ -215,7 +225,7 @@ function pasteAtCarets(view, plain) {
   if (!extra.length || !plain) return false;
   const all = [head, ...extra].sort((a, b) => a - b);
   const lines = plain.replace(/\r?\n$/, '').split(/\r?\n/);
-  // paragraphs copied from a note have a blank line between them
+  // some programs put a blank line between copied paragraphs
   const parts = [lines, lines.filter((l) => l.trim())].find((l) => l.length === 1 || l.length === all.length);
   if (!parts) return false;
   const textFor = (p) => parts[parts.length === 1 ? 0 : all.indexOf(p)];
@@ -491,7 +501,7 @@ export function createMdEditor({ parent, text, onChange, onCursor, onJsonIntoEmp
     contentType: 'markdown',
     extensions: [
       StarterKit.configure({ codeBlock: false, paragraph: false, link: { openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer nofollow' } } }),
-      BlankLineParagraph,
+      BlankLineParagraph.configure({ HTMLAttributes: { style: 'margin: 0' } }), // here and not in style.css, so mail and chat programs get it with the copied text
       Markdown,
       TableKit.configure({ table: { resizable: false } }),
       TaskList,
@@ -512,6 +522,8 @@ export function createMdEditor({ parent, text, onChange, onCursor, onJsonIntoEmp
         return false;
       },
       handleTextInput: (view, from, to, text, typed) => caretsKey.getState(view.state).length > 0 && writeAtCarets(view, typed(), () => text, to - from),
+      clipboardTextSerializer: linesToText,
+      clipboardTextParser: textToLines,
       handleClick: (_view, _pos, e) => {
         const a = e.target.closest?.('a[href]');
         if (a && (e.ctrlKey || e.metaKey)) { window.api.openLink(a.href); return true; }
@@ -584,7 +596,7 @@ export function createMdEditor({ parent, text, onChange, onCursor, onJsonIntoEmp
     position() {
       // One line per block and hard break. textContent would glue paragraphs together and count their edges as one word.
       const { doc } = editor.state;
-      const text = doc.textBetween(0, doc.content.size, '\n', (leaf) => (leaf.type.name === 'hardBreak' ? '\n' : ''));
+      const text = doc.textBetween(0, doc.content.size, '\n', lineBreak);
       // trimEnd: the editor keeps an empty paragraph after a list or table for the cursor, and nobody counts that as a line.
       const cursors = caretsKey.getState(editor.state).length + 1;
       return `${cursors > 1 ? `${t('{n} Cursor', { n: cursors })} · ` : ''}${count(text.trim().split(/\s+/).filter(Boolean).length, t('Wort'), t('Wörter'))} · ${count(text.trimEnd().split('\n').length, t('Zeile'), t('Zeilen'))}`;

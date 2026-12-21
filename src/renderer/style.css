@@ -148,7 +148,8 @@ svg { display: block; }
 .prose { max-width: 70ch; min-height: 100%; margin: 0 auto; padding: var(--ms-space-xxl) var(--ms-space-xl) var(--ms-space-xxxl); outline: none; font-size: var(--editor-size); line-height: 1.6; overflow-wrap: anywhere; }
 :root[data-full-width] .prose { max-width: none; }
 .prose > :first-child { margin-top: 0; }
-.prose p { margin: 0 0 0.6em; }
+/* Paragraphs are lines without a gap (margin 0 in md-editor.js); only what has a box of its own keeps its distance. */
+.prose p + :is(pre, table, blockquote, .tableWrapper) { margin-top: 0.6em; }
 .prose h1 { font-size: var(--ms-typography-desktop-title1-size); line-height: var(--ms-typography-desktop-title1-line); letter-spacing: var(--ms-typography-desktop-title1-tracking); font-weight: 700; margin: 1em 0 0.4em; }
 .prose h2 { font-size: var(--ms-typography-desktop-title2-size); line-height: var(--ms-typography-desktop-title2-line); letter-spacing: var(--ms-typography-desktop-title2-tracking); font-weight: 700; margin: 1em 0 0.4em; }
 .prose h3 { font-size: var(--ms-typography-desktop-headline-size); line-height: var(--ms-typography-desktop-headline-line); font-weight: 600; margin: 1em 0 0.3em; }
@@ -160,7 +161,6 @@ svg { display: block; }
 .prose blockquote { margin: 0 0 0.8em; padding-left: var(--ms-space-m); border-left: 3px solid var(--ms-color-separator-default); color: var(--ms-color-label-secondary); }
 .prose hr { border: 0; border-top: 1px solid var(--ms-color-separator-default); margin: var(--ms-space-l) 0; }
 .prose ul, .prose ol { margin: 0 0 0.6em; padding-left: var(--ms-space-xl); }
-.prose li > p { margin: 0 0 0.2em; }
 .prose img { max-width: 100%; border-radius: var(--ms-radius-tile); }
 .prose img.ProseMirror-selectednode { outline: 2px solid var(--ms-color-focus-ring); }
 .prose ul[data-type="taskList"] { list-style: none; padding-left: var(--ms-space-xxs); }
@@ -174,7 +174,6 @@ svg { display: block; }
 .prose table { border-collapse: collapse; width: 100%; margin: 0 0 0.8em; table-layout: fixed; overflow: hidden; }
 .prose th, .prose td { position: relative; padding: var(--ms-space-xs) var(--ms-space-s); border: 1px solid var(--ms-color-separator-default); text-align: left; vertical-align: top; min-width: 40px; }
 .prose th { background: var(--ms-color-fill-tertiary); font-weight: 600; }
-.prose th p, .prose td p { margin: 0; }
 .prose .selectedCell::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: color-mix(in srgb, var(--ms-color-accent) 20%, transparent); }
 .prose-host.is-empty .prose > p:first-child::before { content: var(--empty-hint); position: absolute; color: var(--ms-color-label-tertiary); pointer-events: none; }
 .extra-caret { margin: 0 -1px; border-left: 2px solid currentColor; pointer-events: none; }

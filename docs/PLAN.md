@@ -141,6 +141,7 @@ TipTap erzeugt das Markdown beim Speichern neu. Aus `5 * 3` kann also `5 \* 3` w
 3. **Prüfung beim Öffnen.** Das Original und die neu erzeugte Fassung werden beide nach HTML umgewandelt und verglichen. Unterscheiden sie sich, etwa bei eingebettetem HTML, öffnet die Notiz in der Quelltextansicht mit einem Hinweis.
 4. **Quelltextansicht.** `Strg+/` schaltet jede Markdown-Notiz in CodeMirror um. Dort bleibt jedes Zeichen, wie es ist.
 5. **Einfügen.** JSON in einer leeren Notiz macht aus ihr eine `.json`-Datei im Code-Editor, JSON in einer gefüllten Notiz wird zum Code-Block, und in einer `.json`-Datei wird nach dem Einfügen die ganze Datei formatiert, wenn sie gültiges JSON ist. Alle drei Wege formatieren automatisch. In der `.json`-Datei nimmt `Strg+Z` nur das Formatieren zurück, sonst das ganze Einfügen. Beim Öffnen und beim Tippen wird nie formatiert, weil das von Hand gesetzte Layouts umschreiben würde. `Strg+Umschalt+V` fügt Text immer unverändert als Code-Block ein.
+6. **Ein Absatz ist eine Zeile.** Enter beginnt die nächste Zeile ohne Abstand, eine Leerzeile ist ein leerer Absatz. Kopieren und Einfügen als Text gehen Zeile für Zeile. In der Datei steht zwischen zwei Absätzen weiter eine Leerzeile, weil Markdown sie sonst zu einem zusammenzieht.
 
 ## 5. Funktionen der Version 1
 

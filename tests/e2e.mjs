@@ -326,6 +326,27 @@ try {
   assert.ok(!/^[ \t]+$/m.test(withBreak), `a line of only spaces is lost on reload: ${JSON.stringify(withBreak)}`);
   step('blank lines survive reloading and do not accumulate');
 
+  // ---------- a line is a line: no gap below it, and it comes in and goes out as one, blank lines included
+  const clip = (type, text) => page.evaluate(([kind, plain]) => {
+    const data = new DataTransfer(); // not the real clipboard: that belongs to whoever works at this machine
+    if (plain) data.setData('text/plain', plain);
+    document.querySelector('.pane:not([hidden]) .prose').dispatchEvent(new ClipboardEvent(kind, { clipboardData: data, bubbles: true, cancelable: true }));
+    return { text: data.getData('text/plain'), html: data.getData('text/html') };
+  }, [type, text]);
+  await page.keyboard.press('Control+a');
+  await clip('paste', 'Oben\r\neins\r\n\r\nzwei');
+  await until(async () => (await paragraphs()).join('|') === 'Oben|eins||zwei', 'pasted line by line');
+  const gaps = await page.$$eval('.pane:not([hidden]) .prose > p', (n) => n.slice(1).map((p, i) => Math.round(p.getBoundingClientRect().top - n[i].getBoundingClientRect().bottom)));
+  assert.deepEqual(gaps, [0, 0, 0], 'no gap between the lines');
+  await page.keyboard.type('\n- a\nb');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('c');
+  await page.keyboard.press('Control+a');
+  const copied = await clip('copy');
+  assert.equal(copied.text, 'Oben\neins\n\nzwei\na\nb\nc\n'); // the last one is the empty line the editor keeps below a list
+  assert.match(copied.html, /<p style="margin: 0(px)?;?"/);
+  step('lines have no gap and are copied and pasted one by one');
+
   // ---------- typing without a pause still reaches the journal while it happens
   await newTab(page);
   const docId = await page.$eval('.pane:not([hidden])', (n) => n.dataset.doc);
