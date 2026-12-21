@@ -93,6 +93,135 @@ const TabKey = Extension.create({
   },
 });
 
+// ---------------------------------------------------------------- several cursors
+
+/**
+ * ProseMirror has one cursor. The others are positions kept here, and typing, deleting and pasting happen at all of them in
+ * one step. Everything else (a click, Enter, Ctrl+Z, formatting) works at the real cursor only and ends the others.
+ */
+const caretsKey = new PluginKey('carets');
+
+const CaretsPlugin = Extension.create({
+  name: 'carets',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: caretsKey,
+      state: {
+        init: () => [],
+        apply(tr, prev) {
+          const next = tr.getMeta(caretsKey);
+          if (next) return next;
+          if (tr.getMeta('appendedTransaction')) return prev.map((p) => tr.mapping.map(p)); // autolink and the like
+          return prev.length && (tr.docChanged || tr.selectionSet) ? [] : prev;
+        },
+      },
+      props: {
+        decorations: (state) => DecorationSet.create(state.doc, caretsKey.getState(state).map((p) => Decoration.widget(p, () => el('span', { class: 'extra-caret', 'aria-hidden': 'true' }), { key: 'caret' }))),
+      },
+    })];
+  },
+});
+
+/**
+ * Every line of text with its position: a paragraph is one line, or several if it holds line breaks, and so is a code block.
+ * ponytail: a table counts cell by cell, so "below" is the next cell and not the next row; lifting it needs the column of the cell.
+ */
+function textLines(doc) {
+  const out = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    let from = pos + 1;
+    // leaf nodes count as one position, as in findMatches
+    for (const text of node.textBetween(0, node.content.size, undefined, (leaf) => (leaf.type.name === 'hardBreak' ? '\n' : '￼')).split('\n')) {
+      out.push({ from, text });
+      from += text.length + 1;
+    }
+    return false;
+  });
+  return out;
+}
+
+/** Where a key takes the cursor at `pos`. It never leaves its line, so two cursors never meet. */
+function spots(lines, pos) {
+  const { from, text } = lines.findLast((l) => l.from <= pos);
+  const left = [...text.slice(0, pos - from)].at(-1)?.length ?? 0; // an emoji is two units and stays whole
+  const right = [...text.slice(pos - from)][0]?.length ?? 0;
+  return { ArrowLeft: pos - left, ArrowRight: pos + right, Home: from, End: from + text.length };
+}
+
+/**
+ * The history joins changes that touch, and writing on several lines never does: every letter would be its own Ctrl+Z. What it joins
+ * without looking is one composition, so what follows within its 500 ms gets the same number, as it would with one cursor.
+ */
+const burst = { id: '', time: 0 };
+function writeStep(view, tr) {
+  if (tr.time - burst.time > 500) burst.id = `carets ${tr.time}`;
+  burst.time = tr.time;
+  view.dispatch(tr.setMeta('composition', burst.id).setMeta(caretsKey, caretsKey.getState(view.state).map((p) => tr.mapping.map(p))).scrollIntoView());
+  return true;
+}
+
+/** Alt+Shift+↑/↓ adds a cursor; with several, the keys that move and delete work on all of them. Returns true if it took the key. */
+function caretKey(view, e) {
+  const { doc, tr, selection } = view.state;
+  const { head, $head } = selection;
+  const extra = caretsKey.getState(view.state);
+  const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+  if (vertical && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && $head.parent.isTextblock) {
+    const lines = textLines(doc);
+    const row = (pos) => lines.findLastIndex((l) => l.from <= pos);
+    const down = e.key === 'ArrowDown';
+    const target = lines[down ? row(Math.max(head, ...extra)) + 1 : row(Math.min(head, ...extra)) - 1];
+    if (!target) return true;
+    let column = Math.min(head - lines[row(head)].from, target.text.length);
+    if (/[\uDC00-\uDFFF]/.test(target.text[column] ?? '')) column--; // not into the middle of an emoji
+    view.dispatch(tr.setSelection(TextSelection.create(doc, head)).setMeta(caretsKey, [...extra, target.from + column].sort((a, b) => a - b)));
+    [...view.dom.querySelectorAll('.extra-caret')].at(down ? -1 : 0)?.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  if (!extra.length || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return false;
+  if (e.key === 'Escape') { view.dispatch(tr.setMeta(caretsKey, [])); return true; }
+  const lines = textLines(doc);
+  if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+    view.dispatch(tr.setSelection(TextSelection.create(doc, spots(lines, head)[e.key])).setMeta(caretsKey, extra.map((p) => spots(lines, p)[e.key])).scrollIntoView());
+    return true;
+  }
+  if (e.key === 'Backspace' || e.key === 'Delete') {
+    for (const p of [head, ...extra].sort((a, b) => b - a)) { // from the end, so the positions before stay right
+      const { ArrowLeft, ArrowRight } = spots(lines, p);
+      if (e.key === 'Backspace') tr.delete(ArrowLeft, p);
+      else tr.delete(p, ArrowRight);
+    }
+    return writeStep(view, tr);
+  }
+  return false;
+}
+
+/** `tr` has written at the real cursor; this writes at the others too. `replaced` is what a dead key or an IME takes back before the cursor. */
+function writeAtCarets(view, tr, textFor, replaced = 0) {
+  const lines = textLines(view.state.doc);
+  for (const p of caretsKey.getState(view.state)) {
+    if (!textFor(p)) continue; // insertText('') would delete an empty paragraph
+    const at = tr.mapping.map(p);
+    tr.insertText(textFor(p), at - Math.min(replaced, p - spots(lines, p).Home), at);
+  }
+  return writeStep(view, tr);
+}
+
+/** One line goes to every cursor, and as many lines as there are cursors go one to each. Anything else is an ordinary paste. */
+function pasteAtCarets(view, plain) {
+  const { tr, selection: { head } } = view.state;
+  const extra = caretsKey.getState(view.state);
+  if (!extra.length || !plain) return false;
+  const all = [head, ...extra].sort((a, b) => a - b);
+  const lines = plain.replace(/\r?\n$/, '').split(/\r?\n/);
+  // paragraphs copied from a note have a blank line between them
+  const parts = [lines, lines.filter((l) => l.trim())].find((l) => l.length === 1 || l.length === all.length);
+  if (!parts) return false;
+  const textFor = (p) => parts[parts.length === 1 ? 0 : all.indexOf(p)];
+  return writeAtCarets(view, textFor(head) ? tr.insertText(textFor(head), head) : tr, textFor);
+}
+
 // ---------------------------------------------------------------- find and replace
 
 const findKey = new PluginKey('find');
@@ -370,27 +499,31 @@ export function createMdEditor({ parent, text, onChange, onCursor, onJsonIntoEmp
       CodeBlockLowlight.configure({ lowlight, defaultLanguage: null, enableTabIndentation: true, tabSize: 2 }),
       NoteImage.configure({ inline: true }),
       FindPlugin,
+      CaretsPlugin,
       TaskShortcut,
       TabKey,
     ],
     editorProps: {
       attributes: { class: 'prose', 'aria-label': t('Notiz'), role: 'textbox', 'aria-multiline': 'true', spellcheck: 'false' },
-      handleKeyDown: (_view, e) => {
+      handleKeyDown: (view, e) => {
         if (slash?.key(e)) { e.preventDefault(); return true; }
+        if (caretKey(view, e)) return true;
         if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'v') { pasteAsCode = true; }
         return false;
       },
+      handleTextInput: (view, from, to, text, typed) => caretsKey.getState(view.state).length > 0 && writeAtCarets(view, typed(), () => text, to - from),
       handleClick: (_view, _pos, e) => {
         const a = e.target.closest?.('a[href]');
         if (a && (e.ctrlKey || e.metaKey)) { window.api.openLink(a.href); return true; }
         return false;
       },
-      handlePaste: (_view, e) => {
+      handlePaste: (view, e) => {
         const image = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
         if (image) { insertImage(image); return true; }
         const plain = e.clipboardData?.getData('text/plain') ?? '';
         const asCode = pasteAsCode;
         pasteAsCode = false;
+        if (pasteAtCarets(view, plain)) return true;
         if (plain && (asCode || isJson(plain))) {
           if (!asCode && editor.isEmpty) { onJsonIntoEmpty(plain); return true; }
           editor.chain().focus().insertContent({
@@ -409,7 +542,8 @@ export function createMdEditor({ parent, text, onChange, onCursor, onJsonIntoEmp
       },
     },
     onUpdate: () => { paintEmpty(); slash.check(); toolbar.update(); onChange(); },
-    onSelectionUpdate: () => { slash.check(); toolbar.update(); onCursor(); },
+    onSelectionUpdate: () => { slash.check(); toolbar.update(); },
+    onTransaction: () => onCursor(), // not only a new selection: a further cursor leaves it as it is
     onFocus: () => toolbar.update(),
     onBlur: () => toolbar.hide(),
   });
@@ -452,7 +586,8 @@ export function createMdEditor({ parent, text, onChange, onCursor, onJsonIntoEmp
       const { doc } = editor.state;
       const text = doc.textBetween(0, doc.content.size, '\n', (leaf) => (leaf.type.name === 'hardBreak' ? '\n' : ''));
       // trimEnd: the editor keeps an empty paragraph after a list or table for the cursor, and nobody counts that as a line.
-      return `${count(text.trim().split(/\s+/).filter(Boolean).length, t('Wort'), t('Wörter'))} · ${count(text.trimEnd().split('\n').length, t('Zeile'), t('Zeilen'))}`;
+      const cursors = caretsKey.getState(editor.state).length + 1;
+      return `${cursors > 1 ? `${t('{n} Cursor', { n: cursors })} · ` : ''}${count(text.trim().split(/\s+/).filter(Boolean).length, t('Wort'), t('Wörter'))} · ${count(text.trimEnd().split('\n').length, t('Zeile'), t('Zeilen'))}`;
     },
     /** JSON tools work on the selection or the code block under the cursor. */
     transform(fn) {

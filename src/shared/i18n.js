@@ -185,6 +185,8 @@ export const EN = {
   'Rückgängig, wiederholen': 'Undo, Redo',
   'Sofort in den Notizordner schreiben': 'Write to the Notes Folder Now',
   'Einrücken, ausrücken': 'Indent, Outdent',
+  'In mehreren Zeilen zugleich schreiben': 'Write on Several Lines at Once',
+  'Esc beendet es': 'Esc ends it',
   'Editor mit der Tastatur verlassen': 'Leave the Editor with the Keyboard',
   'Live-Ansicht und Quelltext wechseln': 'Switch Live View and Source',
   Blockmenü: 'Block Menu',

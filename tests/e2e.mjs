@@ -384,6 +384,52 @@ try {
   await page.keyboard.press('Escape');
   step('Ctrl+D duplicates a line, Ctrl+click and Alt+Shift+↓ add cursors');
 
+  // ---------- several cursors in the live view: a note with one code per paragraph, as people keep them
+  await newTab(page);
+  await page.keyboard.type('Codeliste\nabc1\nab\n\ndef2');
+  const paras = async () => (await page.$$eval('.pane:not([hidden]) .prose > p', (n) => n.map((p) => p.textContent))).join('|');
+  const paste = (text) => page.evaluate((plain) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', plain);
+    document.querySelector('.pane:not([hidden]) .prose').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+  const shows = (want) => until(async () => (await paras()) === want, `paragraphs ${want}`).catch(async (e) => { throw new Error(`${e.message}, got ${await paras()}`); });
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Alt+Shift+ArrowUp');
+  await until(async () => (await page.textContent('#st-pos')).includes('4 Cursor'), 'four cursors in the live view');
+  assert.equal(await page.$$eval('.pane:not([hidden]) .extra-caret', (n) => n.length), 3);
+  await shot(page, '8-cursors');
+  await page.keyboard.type('xy');
+  await shows('Codeliste|abc1xy|abxy|xy|def2xy');
+  await page.keyboard.press('Backspace');
+  await shows('Codeliste|abc1x|abx|x|def2x');
+  await page.keyboard.press('Home');
+  await page.keyboard.type('- '); // as text on every line, not a list on one of them
+  await shows('Codeliste|- abc1x|- abx|- x|- def2x');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Delete');
+  await paste('_\n');
+  await shows('Codeliste|-_abc1x|-_abx|-_x|-_def2x');
+  await new Promise((r) => setTimeout(r, 600)); // longer than what one Ctrl+Z takes back together
+  await paste('1\r\n2\r\n\r\n4\r\n'); // a column from a spreadsheet: one line for each cursor, and an empty cell writes nothing
+  await shows('Codeliste|-_1abc1x|-_2abx|-_x|-_4def2x');
+  await page.keyboard.press('Control+z');
+  await shows('Codeliste|-_abc1x|-_abx|-_x|-_def2x');
+  await page.keyboard.type('!');
+  assert.equal((await paras()).split('!').length, 2, 'undo ends the other cursors');
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('Z');
+  await until(async () => (await paras()).startsWith('ZCodeliste|-_'), 'Esc leaves one cursor');
+  const beforeWord = await paras();
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  await new Promise((r) => setTimeout(r, 600));
+  await page.keyboard.type('Wort');
+  await until(async () => (await paras()).startsWith('ZWortCodeliste|-Wort_'), 'a word on both lines');
+  await page.keyboard.press('Control+z');
+  await shows(beforeWord); // the word at once, not letter by letter
+  step('Alt+Shift+↑ and ↓ write on several paragraphs at once in the live view');
+
   // ---------- slash menu and floating toolbar
   await newTab(page);
   await page.keyboard.type('Plan fürs Team\n/Tabe');
@@ -1036,8 +1082,8 @@ try {
   await until(async () => JSON.parse(await fs.readFile(path.join(data, 'settings.json'), 'utf8')).tabletKeysSeen === 3, 'keys seen saved');
   await page.keyboard.press('Control+Shift+f');
   await page.fill('input[aria-label="Suchbegriff"]', '25');
-  await page.waitForSelector(`.search-hit >> text=${scribbleFile.slice(0, -4)}`);
-  assert.equal(await page.$$eval('.search-hit', (n) => n.filter((x) => x.textContent.includes('.svg') || x.textContent.includes(scribbleFile.slice(0, -4))).length), 1, 'only the handwriting is searched, not the stroke numbers');
+  await page.waitForSelector('.search-hit >> text=/We.*25.*\.svg/'); // not by its name from above: it is read again after every change and may be called a little differently by now
+  assert.equal(await page.$$eval('.search-hit', (n) => n.filter((x) => x.textContent.includes('.svg')).length), 1, 'only the handwriting is searched, not the stroke numbers');
   await page.keyboard.press('Escape');
   step('scribble: tablet settings light the key pressed, the search finds the handwriting');
 

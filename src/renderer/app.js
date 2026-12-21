@@ -869,6 +869,7 @@ const SHORTCUTS = [
     [t('Rückgängig, wiederholen'), ['Strg+Z', 'Strg+Y']],
     [t('Sofort in den Notizordner schreiben'), ['Strg+S']],
     [t('Einrücken, ausrücken'), ['Tab', 'Umschalt+Tab']],
+    [t('In mehreren Zeilen zugleich schreiben'), ['Alt+Umschalt+↑', 'Alt+Umschalt+↓'], t('Esc beendet es')],
     [t('Editor mit der Tastatur verlassen'), ['Esc, dann Tab']],
   ]],
   [t('Notizen'), [
@@ -884,7 +885,7 @@ const SHORTCUTS = [
     [t('Zeile duplizieren, löschen'), ['Strg+D', 'Strg+L']],
     [t('Zeile verschieben'), ['Strg+Umschalt+↑', 'Strg+Umschalt+↓']],
     [t('Gehe zu Zeile'), ['Strg+G']],
-    [t('Weiterer Cursor, Spaltenauswahl'), ['Alt+Umschalt+↑', 'Alt+Umschalt+↓', 'Strg+Klick', 'Alt+Ziehen']],
+    [t('Weiterer Cursor, Spaltenauswahl'), ['Strg+Klick', 'Alt+Ziehen']],
   ]],
   [t('JSON'), [
     [t('Formatieren'), ['Strg+Alt+J'], t('Auswahl, Code-Block unter dem Cursor oder ganze Datei')],

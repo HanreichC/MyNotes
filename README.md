@@ -149,7 +149,8 @@ The main shortcuts are below. `F1` or `Keyboard Shortcuts` in the sidebar shows 
 | `Ctrl+D`, `Ctrl+L` | Duplicate line, delete line |
 | `Ctrl+G` | Go to line |
 | `Ctrl+Shift+↑` / `↓` | Move line |
-| `Alt+Shift+↑` / `↓`, `Alt` + drag, `Ctrl` + click | Column selection, several cursors: type, paste or delete on all lines at once |
+| `Alt+Shift+↑` / `↓` | One more cursor above or below, in both editors: type, paste or delete on all lines at once, `Esc` ends it |
+| `Alt` + drag, `Ctrl` + click | Column selection, another cursor (code editor) |
 | `Ctrl+,` | Settings |
 
 <br>
