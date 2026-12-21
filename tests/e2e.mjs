@@ -453,6 +453,9 @@ try {
   await page.keyboard.type('Projekte');
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-path="Projekte"]');
+  // Both rows in view first: on the small screen of the CI the list would otherwise scroll with the button held, and nothing is dragged.
+  // Not with Playwright's own scrolling, which puts a row in the middle and the other one out of view.
+  await page.$eval('[data-path="Eingang/Plan fürs Team.md"]', (n) => n.scrollIntoView({ block: 'start' })); // the folder is a few rows below
   await page.dragAndDrop('[data-path="Eingang/Plan fürs Team.md"]', '[data-path="Projekte"]');
   await until(async () => read('Projekte/Plan fürs Team.md').catch(() => false), 'dragged into the folder');
   await page.waitForSelector('[data-path="Projekte/Plan fürs Team.md"]');
